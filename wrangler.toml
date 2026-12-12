@@ -1,0 +1,7 @@
+name = "gioappsstore"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "GIO_KV"
+id = "f0003c22a22b42fea5df5d8228e6dd9b"
