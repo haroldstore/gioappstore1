@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GioAppStore – Gio'nun Uygulama Mağazası | Ücretsiz Uygulama İndir</title>
+<meta name="description" content="GioAppStore: Gio tarafından geliştirilen uygulamaları ücretsiz keşfedin ve indirin. Güvenli, hızlı ve herkese açık uygulama mağazası.">
+<meta name="keywords" content="GioAppStore, Gio App Store, Gio uygulamaları, ücretsiz uygulama indir, apk indir">
+<meta name="theme-color" content="#0c2352">
+<link rel="canonical" href="https://www.gioappsstore.com/">
+<link rel="icon" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website"><meta property="og:title" content="GioAppStore">
+<meta property="og:description" content="Gio'nun uygulamalarını ücretsiz indirin."><meta property="og:image" content="/og.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"GioAppStore","url":"https://www.gioappsstore.com/","potentialAction":{"@type":"SearchAction","target":"https://www.gioappsstore.com/?q={q}","query-input":"required name=q"}}</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="/"><img src="/logo-small.jpg" alt="GioAppStore logosu"><span>Gio<b>App</b>Store</span></a>
+  <input class="search" id="q" type="search" placeholder="Uygulama ara…" aria-label="Uygulama ara">
+</div></header>
+<main class="wrap" id="app"></main>
+<footer><div class="wrap">© <span id="y"></span> GioAppStore · Tüm hakları saklıdır</div></footer>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+let apps=[], cat='Hepsi';
+$('#y').textContent=new Date().getFullYear();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon=a=>a.icon?`<img class="ico" src="${esc(a.icon)}" alt="${esc(a.name)} ikonu" loading="lazy">`:`<div class="ico">${esc(a.name[0]||'G')}</div>`;
+async function load(){
+  try{apps=await (await fetch('/api/apps')).json(); if(!Array.isArray(apps))apps=[];}catch{apps=[]}
+  route();
+}
+function home(){
+  const cats=['Hepsi',...new Set(apps.map(a=>a.category))];
+  const q=$('#q').value.trim().toLowerCase();
+  const list=apps.filter(a=>(cat==='Hepsi'||a.category===cat)&&(!q||(a.name+a.tagline+a.description).toLowerCase().includes(q)));
+  document.title="GioAppStore – Gio'nun Uygulama Mağazası | Ücretsiz Uygulama İndir";
+  app.innerHTML=`<section class="hero"><h1>Gio'nun uygulamaları, <span>tek mağazada</span></h1><p>Gio tarafından geliştirilen uygulamaları ücretsiz keşfet ve indir.</p></section>
+  <div class="chips">${cats.map(c=>`<button class="chip ${c===cat?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+  ${list.length?`<div class="grid">${list.map(a=>`<a class="card" href="#/app/${a.id}">${icon(a)}<div><h3>${esc(a.name)}</h3><p>${esc(a.tagline||a.description)}</p><div class="meta">${esc(a.platform)} · v${esc(a.version)}</div></div></a>`).join('')}</div>`:`<div class="empty">${apps.length?'Sonuç bulunamadı.':'Yakında yeni uygulamalar burada olacak 🚀'}</div>`}`;
+  app.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{cat=b.dataset.c;home()});
+}
+function detail(id){
+  const a=apps.find(x=>x.id===id); if(!a) return home();
+  document.title=a.name+' indir – GioAppStore';
+  app.innerHTML=`<div class="detail"><a class="back" href="#/">← Tüm uygulamalar</a>
+  <div class="dhead">${icon(a)}<div><h2>${esc(a.name)}</h2><div class="tag">${esc(a.tagline)}</div>
+  <button class="btn" id="dl">⬇ İndir</button></div></div>
+  ${a.screenshots?.length?`<div class="shots">${a.screenshots.map(s=>`<img src="${esc(s)}" alt="${esc(a.name)} ekran görüntüsü" loading="lazy">`).join('')}</div>`:''}
+  <div class="panel"><h4>Hakkında</h4><div class="desc">${esc(a.description)}</div>
+  <div class="facts"><div><small>Sürüm</small>${esc(a.version)}</div><div><small>Platform</small>${esc(a.platform)}</div><div><small>Kategori</small>${esc(a.category)}</div>${a.size?`<div><small>Boyut</small>${esc(a.size)}</div>`:''}<div><small>İndirme</small>${a.downloads||0}</div></div></div></div>`;
+  $('#dl').onclick=()=>{ if(!a.downloadUrl) return alert('İndirme bağlantısı yakında.');
+    fetch('/api/apps/'+a.id,{method:'POST'}).catch(()=>{}); window.open(a.downloadUrl,'_blank','noopener'); };
+  window.scrollTo(0,0);
+}
+function route(){const m=location.hash.match(/^#\/app\/(\w+)/); m?detail(m[1]):home();}
+addEventListener('hashchange',route);
+$('#q').addEventListener('input',()=>{if(location.hash)location.hash='';home()});
+load();
+</script>
+</body></html>

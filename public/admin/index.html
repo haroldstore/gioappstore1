@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yönetici Paneli – GioAppStore</title><meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/style.css"></head>
+<body>
+<div id="root"></div>
+<script>
+const root=document.getElementById('root');
+let token=sessionStorage.getItem('gio_t')||'', apps=[], editing=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2600)};
+const api=(p,o={})=>fetch(p,{...o,headers:{...(o.headers||{}),authorization:'Bearer '+token,...(o.body&&typeof o.body==='string'?{'content-type':'application/json'}:{})}});
+
+function loginView(){
+  root.innerHTML=`<form class="login" id="f"><img src="/logo-small.jpg" alt="Gio"><h2>Yönetici Girişi</h2>
+  <input type="password" id="pw" placeholder="Şifre" autocomplete="current-password" autofocus><div class="err" id="e"></div><button class="btn" style="width:100%">Giriş</button></form>`;
+  document.getElementById('f').onsubmit=async e=>{e.preventDefault();
+    const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});
+    const d=await r.json(); if(!r.ok) return document.getElementById('e').textContent=d.error||'Hata';
+    token=d.token; sessionStorage.setItem('gio_t',token); dash();};
+}
+async function dash(){
+  const r=await api('/api/apps'); if(r.status===401) return loginView();
+  apps=await r.json(); if(!Array.isArray(apps)){apps=[]}
+  root.innerHTML=`<header><div class="wrap bar"><a class="brand" href="/"><img src="/logo-small.jpg" alt=""><span>Yönetici <b>Paneli</b></span></a>
+  <span style="margin-left:auto;display:flex;gap:8px"><a class="btn ghost sm" href="/" target="_blank">Siteyi gör</a><button class="btn ghost sm" id="out">Çıkış</button></span></div></header>
+  <div class="wrap" style="padding:26px 18px 60px"><div style="display:flex;align-items:center;margin-bottom:14px"><h2 style="margin:0;flex:1">Uygulamalar (${apps.length})</h2><button class="btn" id="new">＋ Yeni uygulama</button></div>
+  <div class="panel" style="padding:0">${apps.length?apps.map(a=>`<div class="row">${a.icon?`<img class="ico" src="${esc(a.icon)}">`:`<div class="ico">${esc(a.name[0])}</div>`}
+   <div class="grow"><b>${esc(a.name)}</b>${a.published?'':'<span class="badge">taslak</span>'}<div style="color:var(--mut);font-size:.82rem">v${esc(a.version)} · ${esc(a.category)} · ${a.downloads||0} indirme</div></div>
+   <button class="btn ghost sm" data-e="${a.id}">Düzenle</button><button class="btn red sm" data-d="${a.id}">Sil</button></div>`).join(''):'<div class="empty">Henüz uygulama yok.</div>'}</div></div>`;
+  document.getElementById('out').onclick=()=>{sessionStorage.removeItem('gio_t');token='';loginView()};
+  document.getElementById('new').onclick=()=>formView(null);
+  root.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>formView(apps.find(a=>a.id===b.dataset.e)));
+  root.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{if(!confirm('Silinsin mi?'))return;await api('/api/apps/'+b.dataset.d,{method:'DELETE'});toast('Silindi');dash()});
+}
+function formView(a){
+  a=a||{published:true,platform:'Android',version:'1.0',category:'Uygulama',screenshots:[]};
+  const f=(k,l,t='text',full='')=>`<div class="${full}"><label>${l}</label><input id="${k}" type="${t}" value="${esc(a[k]||'')}"></div>`;
+  root.innerHTML=`<div class="wrap" style="padding:26px 18px 60px"><a class="back" id="bk" style="cursor:pointer;color:var(--cy)">← Geri</a><h2>${a.id?'Uygulamayı düzenle':'Yeni uygulama'}</h2>
+  <div class="panel"><div class="form">
+  ${f('name','Uygulama adı *')}${f('tagline','Kısa slogan')}
+  ${f('category','Kategori')}${f('version','Sürüm')}${f('platform','Platform (Android, Windows…)')}${f('size','Boyut (ör. 24 MB)')}
+  <div class="full"><label>Açıklama</label><textarea id="description" rows="6">${esc(a.description||'')}</textarea></div>
+  ${f('icon','İkon URL (veya aşağıdan yükle)','text','full')}
+  <div class="full"><label>İkon yükle</label><input type="file" id="iconf" accept="image/*"></div>
+  <div class="full"><label>Ekran görüntüleri (her satıra bir URL)</label><textarea id="screenshots" rows="3">${esc((a.screenshots||[]).join('\n'))}</textarea></div>
+  <div class="full"><label>Ekran görüntüsü yükle (çoklu)</label><input type="file" id="shotf" accept="image/*" multiple></div>
+  ${f('downloadUrl','İndirme bağlantısı (APK/EXE URL — GitHub Releases, Drive vb. ya da aşağıdan yükle)','text','full')}
+  <div class="full"><label>Dosya yükle (APK vb.)</label><input type="file" id="apkf"></div>
+  <div class="full"><label><input type="checkbox" id="published" style="width:auto" ${a.published!==false?'checked':''}> Sitede yayınla</label></div>
+  </div><div id="st" class="err"></div><button class="btn" id="save" style="margin-top:12px">Kaydet</button></div></div>`;
+  const $=id=>document.getElementById(id);
+  document.getElementById('bk').onclick=dash;
+  async function up(file){ $('st').textContent='Yükleniyor: '+file.name;
+    const r=await api('/api/upload?name='+encodeURIComponent(file.name),{method:'PUT',body:file,headers:{'content-type':file.type||'application/octet-stream'}});
+    const d=await r.json(); $('st').textContent=''; if(!r.ok) throw new Error(d.error||'Yükleme hatası'); return d.url; }
+  $('iconf').onchange=async e=>{try{$('icon').value=await up(e.target.files[0])}catch(x){$('st').textContent=x.message}};
+  $('shotf').onchange=async e=>{try{for(const f of e.target.files){$('screenshots').value=($('screenshots').value+'\n'+await up(f)).trim()}}catch(x){$('st').textContent=x.message}};
+  $('apkf').onchange=async e=>{try{$('downloadUrl').value=await up(e.target.files[0]);$('size').value=(e.target.files[0].size/1048576).toFixed(1)+' MB'}catch(x){$('st').textContent=x.message}};
+  $('save').onclick=async()=>{
+    const body={...Object.fromEntries(['name','tagline','category','version','platform','size','description','icon','downloadUrl'].map(k=>[k,$(k).value.trim()])),
+      screenshots:$('screenshots').value.split('\n').map(s=>s.trim()).filter(Boolean),published:$('published').checked};
+    const r=await api(a.id?'/api/apps/'+a.id:'/api/apps',{method:a.id?'PUT':'POST',body:JSON.stringify(body)});
+    if(!r.ok){const d=await r.json();return $('st').textContent=d.error||'Hata'}
+    toast('Kaydedildi — site güncellendi ✓'); dash(); };
+}
+token?dash():loginView();
+</script></body></html>
