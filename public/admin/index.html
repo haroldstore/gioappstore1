@@ -1,68 +1,166 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Yönetici Paneli – GioAppStore</title><meta name="robots" content="noindex,nofollow">
-<link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/style.css"></head>
-<body>
-<div id="root"></div>
+<title>Yayıncı alanı — GioAppStore</title><meta name="robots" content="noindex,nofollow">
+<link rel="icon" type="image/jpeg" href="/gio-logo.jpg"><link rel="stylesheet" href="/style.css"></head>
+<body><div id="root"></div>
+<script src="/icons.js"></script>
 <script>
-const root=document.getElementById('root');
-let token=sessionStorage.getItem('gio_t')||'', apps=[], editing=null;
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const toast=m=>{const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2600)};
-const api=(p,o={})=>fetch(p,{...o,headers:{...(o.headers||{}),authorization:'Bearer '+token,...(o.body&&typeof o.body==='string'?{'content-type':'application/json'}:{})}});
+const root = document.getElementById('root');
+const CATS = ['Verimlilik','Araçlar','Eğitim','Medya','Oyun','Diğer'];
+let token = sessionStorage.getItem('gio_t') || '', apps = [], editingId = null, file = null, busy = false, progress = 0, error = '', notice = '';
+let form = { title:'', tagline:'', description:'', category:'Verimlilik', version:'1.0.0', downloadUrl:'' };
 
-function loginView(){
-  root.innerHTML=`<form class="login" id="f"><img src="/logo-small.jpg" alt="Gio"><h2>Yönetici Girişi</h2>
-  <input type="password" id="pw" placeholder="Şifre" autocomplete="current-password" autofocus><div class="err" id="e"></div><button class="btn" style="width:100%">Giriş</button></form>`;
-  document.getElementById('f').onsubmit=async e=>{e.preventDefault();
-    const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});
-    const d=await r.json(); if(!r.ok) return document.getElementById('e').textContent=d.error||'Hata';
-    token=d.token; sessionStorage.setItem('gio_t',token); dash();};
+async function api(path, o = {}) {
+  const h = { ...(o.headers || {}), authorization: 'Bearer ' + token };
+  if (o.body && typeof o.body === 'string') h['content-type'] = 'application/json';
+  const r = await fetch(path, { ...o, headers: h, cache: 'no-store' });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { token = ''; sessionStorage.removeItem('gio_t'); loginView(); throw new Error('Oturum süresi doldu.'); }
+  if (!r.ok) throw new Error(d.error || 'İstek tamamlanamadı.');
+  return d;
 }
-async function dash(){
-  const r=await api('/api/apps'); if(r.status===401) return loginView();
-  apps=await r.json(); if(!Array.isArray(apps)){apps=[]}
-  root.innerHTML=`<header><div class="wrap bar"><a class="brand" href="/"><img src="/logo-small.jpg" alt=""><span>Yönetici <b>Paneli</b></span></a>
-  <span style="margin-left:auto;display:flex;gap:8px"><a class="btn ghost sm" href="/" target="_blank">Siteyi gör</a><button class="btn ghost sm" id="out">Çıkış</button></span></div></header>
-  <div class="wrap" style="padding:26px 18px 60px"><div style="display:flex;align-items:center;margin-bottom:14px"><h2 style="margin:0;flex:1">Uygulamalar (${apps.length})</h2><button class="btn" id="new">＋ Yeni uygulama</button></div>
-  <div class="panel" style="padding:0">${apps.length?apps.map(a=>`<div class="row">${a.icon?`<img class="ico" src="${esc(a.icon)}">`:`<div class="ico">${esc(a.name[0])}</div>`}
-   <div class="grow"><b>${esc(a.name)}</b>${a.published?'':'<span class="badge">taslak</span>'}<div style="color:var(--mut);font-size:.82rem">v${esc(a.version)} · ${esc(a.category)} · ${a.downloads||0} indirme</div></div>
-   <button class="btn ghost sm" data-e="${a.id}">Düzenle</button><button class="btn red sm" data-d="${a.id}">Sil</button></div>`).join(''):'<div class="empty">Henüz uygulama yok.</div>'}</div></div>`;
-  document.getElementById('out').onclick=()=>{sessionStorage.removeItem('gio_t');token='';loginView()};
-  document.getElementById('new').onclick=()=>formView(null);
-  root.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>formView(apps.find(a=>a.id===b.dataset.e)));
-  root.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{if(!confirm('Silinsin mi?'))return;await api('/api/apps/'+b.dataset.d,{method:'DELETE'});toast('Silindi');dash()});
+function upload(f, onp) {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', '/api/publisher/upload?name=' + encodeURIComponent(f.name));
+    x.setRequestHeader('authorization', 'Bearer ' + token);
+    x.setRequestHeader('content-type', f.type || 'application/octet-stream');
+    x.upload.onprogress = (e) => e.lengthComputable && onp(Math.round(e.loaded / e.total * 100));
+    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} x.status < 300 && d.url ? res(d) : rej(new Error(d.error || 'Paket yüklenemedi.')); };
+    x.onerror = () => rej(new Error('Yükleme bağlantısı kurulamadı.'));
+    x.send(f);
+  });
 }
-function formView(a){
-  a=a||{published:true,platform:'Android',version:'1.0',category:'Uygulama',screenshots:[]};
-  const f=(k,l,t='text',full='')=>`<div class="${full}"><label>${l}</label><input id="${k}" type="${t}" value="${esc(a[k]||'')}"></div>`;
-  root.innerHTML=`<div class="wrap" style="padding:26px 18px 60px"><a class="back" id="bk" style="cursor:pointer;color:var(--cy)">← Geri</a><h2>${a.id?'Uygulamayı düzenle':'Yeni uygulama'}</h2>
-  <div class="panel"><div class="form">
-  ${f('name','Uygulama adı *')}${f('tagline','Kısa slogan')}
-  ${f('category','Kategori')}${f('version','Sürüm')}${f('platform','Platform (Android, Windows…)')}${f('size','Boyut (ör. 24 MB)')}
-  <div class="full"><label>Açıklama</label><textarea id="description" rows="6">${esc(a.description||'')}</textarea></div>
-  ${f('icon','İkon URL (veya aşağıdan yükle)','text','full')}
-  <div class="full"><label>İkon yükle</label><input type="file" id="iconf" accept="image/*"></div>
-  <div class="full"><label>Ekran görüntüleri (her satıra bir URL)</label><textarea id="screenshots" rows="3">${esc((a.screenshots||[]).join('\n'))}</textarea></div>
-  <div class="full"><label>Ekran görüntüsü yükle (çoklu)</label><input type="file" id="shotf" accept="image/*" multiple></div>
-  ${f('downloadUrl','İndirme bağlantısı (APK/EXE URL — GitHub Releases, Drive vb. ya da aşağıdan yükle)','text','full')}
-  <div class="full"><label>Dosya yükle (APK vb.)</label><input type="file" id="apkf"></div>
-  <div class="full"><label><input type="checkbox" id="published" style="width:auto" ${a.published!==false?'checked':''}> Sitede yayınla</label></div>
-  </div><div id="st" class="err"></div><button class="btn" id="save" style="margin-top:12px">Kaydet</button></div></div>`;
-  const $=id=>document.getElementById(id);
-  document.getElementById('bk').onclick=dash;
-  async function up(file){ $('st').textContent='Yükleniyor: '+file.name;
-    const r=await api('/api/upload?name='+encodeURIComponent(file.name),{method:'PUT',body:file,headers:{'content-type':file.type||'application/octet-stream'}});
-    const d=await r.json(); $('st').textContent=''; if(!r.ok) throw new Error(d.error||'Yükleme hatası'); return d.url; }
-  $('iconf').onchange=async e=>{try{$('icon').value=await up(e.target.files[0])}catch(x){$('st').textContent=x.message}};
-  $('shotf').onchange=async e=>{try{for(const f of e.target.files){$('screenshots').value=($('screenshots').value+'\n'+await up(f)).trim()}}catch(x){$('st').textContent=x.message}};
-  $('apkf').onchange=async e=>{try{$('downloadUrl').value=await up(e.target.files[0]);$('size').value=(e.target.files[0].size/1048576).toFixed(1)+' MB'}catch(x){$('st').textContent=x.message}};
-  $('save').onclick=async()=>{
-    const body={...Object.fromEntries(['name','tagline','category','version','platform','size','description','icon','downloadUrl'].map(k=>[k,$(k).value.trim()])),
-      screenshots:$('screenshots').value.split('\n').map(s=>s.trim()).filter(Boolean),published:$('published').checked};
-    const r=await api(a.id?'/api/apps/'+a.id:'/api/apps',{method:a.id?'PUT':'POST',body:JSON.stringify(body)});
-    if(!r.ok){const d=await r.json();return $('st').textContent=d.error||'Hata'}
-    toast('Kaydedildi — site güncellendi ✓'); dash(); };
+
+function loginView(err = '') {
+  root.innerHTML = `<div class="publisher-login-page"><div class="login-backdrop"></div>
+  <a href="/" class="login-back-link">${ic('arrow-left', 16)} GioAppStore'a dön</a>
+  <main class="login-layout">
+   <section class="login-brand-panel"><a href="/" class="login-logo"><img src="/gio-logo.jpg" alt="Gio+"><strong>GioAppStore</strong></a>
+    <div class="login-brand-message"><span class="login-kicker">${ic('code', 15)} GİO YAYINCI ALANI</span><h1>Koleksiyonunu<br><span>buradan yönet.</span></h1><p>Uygulamalarını yükle, mağaza bilgilerini düzenle ve GioAppStore'da yayımla.</p>
+     <div class="login-benefits"><div>${ic('shield', 17)}<span>Güvenli yayıncı erişimi</span></div><div>${ic('cloud-up', 17)}<span>Paket yükleme</span></div><div>${ic('badge', 17)}<span>Yayımlama kontrolü sende</span></div></div></div>
+    <div class="login-brand-foot">GioAppStore · Yayıncı paneli</div></section>
+   <section class="login-form-panel"><div class="login-form-box"><div class="login-lock-icon">${ic('key', 22)}</div><span class="form-eyebrow">YALNIZCA YETKİLİ YAYINCI</span><h2>Yayıncı girişi</h2><p class="login-intro">Devam etmek için yayıncı parolanı gir.</p>
+    <form id="lf" class="publisher-login-form"><label for="pw">Parola</label><input id="pw" type="password" autocomplete="current-password" placeholder="Yayıncı parolan" required autofocus>
+     <button class="login-submit" id="lb">Güvenli giriş ${ic('arrow-right', 16)}</button><p class="form-error" role="alert" id="le" ${err ? '' : 'hidden'}>${esc(err)}</p></form>
+    <div class="login-private-note">${ic('shield', 15)}<span>Bu alan yalnızca yayıncı tarafından kullanılabilir.</span></div></div>
+    <div class="login-form-footer">GioAppStore <span>·</span> Gio uygulama vitrini</div></section></main></div>`;
+  document.getElementById('lf').onsubmit = async (e) => {
+    e.preventDefault(); const b = document.getElementById('lb'); b.disabled = true; b.innerHTML = '<span class="button-spinner"></span> Kontrol ediliyor…';
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return loginView(d.error || 'Giriş başarısız.');
+    token = d.token; sessionStorage.setItem('gio_t', token); start();
+  };
 }
-token?dash():loginView();
+
+async function load() { apps = (await api('/api/publisher/apps')).apps || []; }
+async function start() { try { await load(); view(); } catch { /* loginView zaten açıldı */ } }
+
+function view() {
+  const pub = apps.filter((a) => a.status === 'published').length, dl = apps.reduce((s, a) => s + (a.downloadCount || 0), 0);
+  root.innerHTML = `<div class="publisher-shell">
+  <aside class="publisher-sidebar"><a href="/" class="publisher-brand"><img src="/gio-logo.jpg" alt="Gio+"><span><strong>GioAppStore</strong><small>Yayıncı paneli</small></span></a><div class="publisher-sidebar-rule"></div>
+   <div class="publisher-nav-title">YÖNETİM</div>
+   <a href="#overview" class="publisher-nav-link publisher-nav-active">${ic('layers')} Genel bakış</a>
+   <a href="#my-apps" class="publisher-nav-link">${ic('package-check')} Uygulamalar <span class="nav-count">${apps.length}</span></a>
+   <a href="#publisher-editor" class="publisher-nav-link">${ic('arrow-up')} Yeni uygulama</a>
+   <div class="publisher-sidebar-spacer"></div>
+   <div class="publisher-help-card"><div>${ic('help', 17)}</div><strong>Yayınlama akışı</strong><p>Paketini yükle, bilgileri gözden geçir ve tek adımla mağazada yayımla.</p></div>
+   <button class="publisher-nav-link publisher-logout" id="out">${ic('log-out', 17)} Güvenli çıkış</button></aside>
+  <main class="publisher-main" id="overview">
+   <header class="publisher-topbar"><div><a href="/" class="publisher-breadcrumb">${ic('arrow-left', 15)} Mağazaya dön</a><span class="publisher-topbar-title">Yayıncı alanı</span></div><div class="publisher-account-chip"><span class="account-online-dot"></span> Gio yayıncısı <span class="account-shield">${ic('shield', 15)}</span></div></header>
+   <div class="publisher-content">
+    <div class="publisher-heading"><div><span class="section-eyebrow">GİO APP STORE / KONTROL PANELİ</span><h1>Genel bakış</h1><p>Uygulama koleksiyonunu yönet ve mağazana yeni içerikler ekle.</p></div><button class="refresh-button" id="rf">${ic('refresh', 15)} Yenile</button></div>
+    <div id="msg"></div>
+    <section class="publisher-stats">
+     <article class="stat-card"><div class="stat-icon stat-indigo">${ic('layers')}</div><span>Toplam uygulama</span><strong>${apps.length}</strong><small>Koleksiyonundaki kayıtlar</small></article>
+     <article class="stat-card"><div class="stat-icon stat-green">${ic('check-circle')}</div><span>Yayımlanan</span><strong>${pub}</strong><small>Mağazada görünür</small></article>
+     <article class="stat-card"><div class="stat-icon stat-amber">${ic('file-text')}</div><span>Taslaklar</span><strong>${apps.length - pub}</strong><small>Yayınlanmayı bekliyor</small></article>
+     <article class="stat-card"><div class="stat-icon stat-cyan">${ic('arrow-down')}</div><span>Toplam indirme</span><strong>${dl.toLocaleString('tr-TR')}</strong><small>Yayımlanmış uygulamalardan</small></article></section>
+    <section class="publisher-editor panel-card" id="publisher-editor">
+     <div class="panel-heading"><div class="panel-heading-icon">${ic('plus')}</div><div><h2>${editingId ? 'Uygulamayı düzenle' : 'Yeni uygulama ekle'}</h2><p>${editingId ? 'Mağaza bilgilerini güncelle; istersen yeni paket yükle.' : 'Paketini yükle ve mağaza bilgilerini oluştur.'}</p></div>${editingId ? `<button class="cancel-edit" id="ce" type="button">Düzenlemeyi iptal et ${ic('x', 15)}</button>` : ''}</div>
+     <form class="app-form" id="af"><div class="form-grid">
+      <div class="field-group"><label>Uygulama adı <span>*</span></label><input id="f-title" maxlength="96" placeholder="Örn. Gio Notlar" required></div>
+      <div class="field-group"><label>Kısa açıklama <span>*</span></label><input id="f-tagline" maxlength="180" placeholder="Uygulamanı tek cümlede anlat" required></div>
+      <div class="field-group"><label>Kategori <span>*</span></label><div class="select-wrap"><select id="f-category">${CATS.map((c) => `<option>${c}</option>`).join('')}</select>${ic('chevron-down', 16)}</div></div>
+      <div class="field-group"><label>Sürüm <span>*</span></label><input id="f-version" maxlength="32" placeholder="1.0.0" required></div>
+      <div class="field-group field-span-two"><label>Uygulama açıklaması <span>*</span></label><textarea id="f-description" maxlength="5000" rows="4" placeholder="Özellikleri ve kullanım amacını yaz…" required></textarea></div></div>
+     <div class="file-section"><div class="file-section-copy"><label for="package-file">Windows kurulum paketi ${editingId ? '(isteğe bağlı)' : ''}</label><p>.exe, .msi, .msix, .appx veya .zip · Yükleme en fazla ~100 MB. Daha büyük dosyalar için aşağıya indirme bağlantısı yapıştır.</p></div>
+      <label class="upload-dropzone" id="dz" for="package-file"><input id="package-file" type="file" accept=".exe,.msi,.msix,.appx,.zip,application/zip,application/octet-stream"><span id="dz-in"></span></label>
+      <div class="field-group" style="margin-top:14px"><label>veya indirme bağlantısı (GitHub Releases, Drive, vb.)</label><input id="f-url" placeholder="https://…"></div>
+      <div class="progress-track" id="pg" hidden><div id="pgb"></div><span id="pgt"></span></div></div>
+     <div class="form-actions"><span>${ic('shield', 15)} Yalnızca sen yayımlayabilirsin</span><button class="save-app-button" id="sv">${editingId ? 'Değişiklikleri kaydet' : 'Taslak oluştur'} ${ic('arrow-right', 16)}</button></div></form></section>
+    <section class="publisher-apps-section" id="my-apps"><div class="apps-section-title"><div><span class="section-eyebrow">GİO KOLEKSİYONU</span><h2>Uygulamaların</h2></div><span class="apps-count-pill">${apps.length} kayıt</span></div>
+     ${!apps.length ? `<div class="publisher-empty"><div>${ic('file-archive', 23)}</div><strong>Henüz uygulama eklenmedi</strong><p>İlk uygulamanı ekleyerek GioAppStore koleksiyonunu oluştur.</p><button id="addb">${ic('plus', 15)} Uygulama ekle</button></div>` :
+      `<div class="publisher-app-list">${apps.map((a) => `<article class="publisher-app-row"><div class="publisher-app-mark">${ic('sparkles', 18)}</div>
+        <div class="publisher-app-info"><strong>${esc(a.title)}</strong><span>${esc(a.category)} <i></i> v${esc(a.version)} <i></i> ${esc(a.packageName || 'bağlantı')}</span></div>
+        <span class="status-badge ${a.status === 'published' ? 'status-published' : 'status-draft'}"><i></i>${a.status === 'published' ? 'Yayımlanmış' : 'Taslak'}</span>
+        <span class="publisher-app-downloads">${ic('arrow-down', 14)} ${a.downloadCount || 0}</span>
+        <button class="row-edit-button" data-edit="${a.id}" aria-label="Düzenle">${ic('pencil', 15)}</button>
+        <button class="row-edit-button" data-del="${a.id}" aria-label="Sil">${ic('trash', 15)}</button>
+        <button class="publish-toggle ${a.status === 'published' ? 'unpublish-button' : 'publish-button'}" data-tg="${a.id}">${a.status === 'published' ? 'Yayından kaldır' : 'Yayımla'}</button></article>`).join('')}</div>`}</section>
+    <footer class="publisher-footer"><span>GioAppStore · Yayıncı alanı</span><span>${ic('shield', 14)} Güvenli yayıncı oturumu</span></footer></div></main></div>`;
+  bind();
+}
+
+function msg() {
+  const m = document.getElementById('msg'); if (!m) return;
+  m.innerHTML = (notice ? `<div class="notice-banner">${ic('check-circle', 17)} ${esc(notice)}<button id="x1" aria-label="Kapat">${ic('x', 16)}</button></div>` : '') +
+                (error ? `<div class="error-banner">${ic('x', 17)} ${esc(error)}<button id="x2" aria-label="Kapat">${ic('x', 16)}</button></div>` : '');
+  const a = document.getElementById('x1'), b = document.getElementById('x2');
+  if (a) a.onclick = () => { notice = ''; msg(); }; if (b) b.onclick = () => { error = ''; msg(); };
+}
+function dz() {
+  document.getElementById('dz-in').innerHTML = file
+    ? `${ic('file-check', 21)}<span><strong>${esc(file.name)}</strong><small>${fmtSize(file.size)} · Paketi değiştirmek için tıkla</small></span>${ic('check', 18)}`
+    : `${ic('cloud-up', 21)}<span><strong>${editingId ? 'Yeni paket seç (isteğe bağlı)' : 'Windows paketi seç'}</strong><small>Bilgisayarından seç veya buraya bırak</small></span>${ic('arrow-up', 17)}`;
+  document.getElementById('dz').classList.toggle('upload-selected', !!file);
+}
+function bind() {
+  const $ = (i) => document.getElementById(i);
+  $('f-title').value = form.title; $('f-tagline').value = form.tagline; $('f-category').value = form.category; $('f-version').value = form.version; $('f-description').value = form.description; $('f-url').value = form.downloadUrl;
+  dz(); msg();
+  $('package-file').onchange = (e) => { file = e.target.files[0] || null; dz(); };
+  $('out').onclick = () => { sessionStorage.removeItem('gio_t'); token = ''; loginView(); };
+  $('rf').onclick = () => start();
+  const ce = $('ce'); if (ce) ce.onclick = () => { reset(); view(); };
+  const ab = $('addb'); if (ab) ab.onclick = () => $('publisher-editor').scrollIntoView({ behavior: 'smooth' });
+  root.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => {
+    const a = apps.find((x) => x.id === b.dataset.edit); editingId = a.id; file = null; error = ''; notice = '';
+    form = { title: a.title, tagline: a.tagline, description: a.description, category: a.category, version: a.version, downloadUrl: '' };
+    view(); $('publisher-editor').scrollIntoView({ behavior: 'smooth' });
+  });
+  root.querySelectorAll('[data-tg]').forEach((b) => b.onclick = async () => {
+    const a = apps.find((x) => x.id === b.dataset.tg), p = a.status !== 'published';
+    try { await api('/api/publisher/apps/' + a.id + '/status', { method: 'PATCH', body: JSON.stringify({ published: p }) }); await load(); notice = p ? `${a.title} mağazada yayımlandı.` : `${a.title} yayından kaldırıldı.`; error = ''; }
+    catch (e) { error = e.message; notice = ''; } view();
+  });
+  root.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+    const a = apps.find((x) => x.id === b.dataset.del); if (!confirm(`"${a.title}" kalıcı olarak silinsin mi?`)) return;
+    try { await api('/api/publisher/apps/' + a.id, { method: 'DELETE' }); await load(); notice = 'Uygulama silindi.'; error = ''; } catch (e) { error = e.message; } view();
+  });
+  $('af').onsubmit = async (e) => {
+    e.preventDefault(); if (busy) return;
+    form = { title: $('f-title').value, tagline: $('f-tagline').value, description: $('f-description').value, category: $('f-category').value, version: $('f-version').value, downloadUrl: $('f-url').value };
+    error = ''; notice = ''; msg();
+    if (!editingId && !file && !form.downloadUrl.trim()) { error = 'Paket seçin ya da indirme bağlantısı girin.'; return msg(); }
+    busy = true; $('sv').disabled = true; $('sv').innerHTML = '<span class="button-spinner"></span> Kaydediliyor…';
+    try {
+      const body = { ...form };
+      if (file) {
+        $('pg').hidden = false;
+        const d = await upload(file, (p) => { $('pgb').style.width = p + '%'; $('pgt').textContent = 'Yükleniyor %' + p; });
+        body.downloadUrl = d.url; body.packageName = file.name; body.packageSize = file.size;
+      } else if (body.downloadUrl) { body.packageName = body.downloadUrl.split('/').pop().split('?')[0].slice(0, 100); }
+      if (editingId) { await api('/api/publisher/apps/' + editingId, { method: 'PATCH', body: JSON.stringify(body) }); notice = 'Uygulama bilgileri güncellendi.'; }
+      else { await api('/api/publisher/apps', { method: 'POST', body: JSON.stringify(body) }); notice = 'Taslak oluşturuldu. Mağazada göstermek için şimdi "Yayımla" düğmesine bas.'; }
+      reset(); await load();
+    } catch (err) { error = err.message; }
+    busy = false; view();
+  };
+}
+function reset() { form = { title:'', tagline:'', description:'', category:'Verimlilik', version:'1.0.0', downloadUrl:'' }; file = null; editingId = null; }
+
+token ? start() : loginView();
 </script></body></html>

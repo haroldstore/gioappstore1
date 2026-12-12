@@ -19,6 +19,6 @@ Cloudflare Pages kullanır: ücretsiz, Google'da aranabilir, SSL dahil.
 ## Domain
 `gioappsstore.com` ücretsiz alınamaz (yıllık ~10 USD, Cloudflare Registrar'dan maliyetine).
 Ücretsiz seçenek: `gioappstore.pages.dev`. Alırsan: Pages → Custom domains → ekle.
-Alınca robots.txt/sitemap/index.html içindeki adresi güncelle.
+Alınca index.html, robots.txt ve sitemap.xml içindeki gioappsstore.pages.dev adresini yeni domaininle değiştir.
 
 Şifreyi değiştirmek için sadece ADMIN_PASSWORD'ü değiştirip yeniden deploy et.

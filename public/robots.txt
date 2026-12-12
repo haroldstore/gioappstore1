@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /api/
-Sitemap: https://www.gioappsstore.com/sitemap.xml
+Sitemap: https://gioappsstore.pages.dev/sitemap.xml

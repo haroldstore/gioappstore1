@@ -2,61 +2,133 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GioAppStore – Gio'nun Uygulama Mağazası | Ücretsiz Uygulama İndir</title>
-<meta name="description" content="GioAppStore: Gio tarafından geliştirilen uygulamaları ücretsiz keşfedin ve indirin. Güvenli, hızlı ve herkese açık uygulama mağazası.">
-<meta name="keywords" content="GioAppStore, Gio App Store, Gio uygulamaları, ücretsiz uygulama indir, apk indir">
-<meta name="theme-color" content="#0c2352">
-<link rel="canonical" href="https://www.gioappsstore.com/">
-<link rel="icon" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta property="og:type" content="website"><meta property="og:title" content="GioAppStore">
-<meta property="og:description" content="Gio'nun uygulamalarını ücretsiz indirin."><meta property="og:image" content="/og.jpg">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"GioAppStore","url":"https://www.gioappsstore.com/","potentialAction":{"@type":"SearchAction","target":"https://www.gioappsstore.com/?q={q}","query-input":"required name=q"}}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b2b58">
+<title>GioAppStore — Gio'nun uygulama dünyası</title>
+<meta name="description" content="Gio uygulamalarını keşfet ve Windows cihazına ücretsiz indir. GioAppStore: Gio'nun kendi uygulama mağazası.">
+<meta name="keywords" content="GioAppStore, Gio App Store, Gio uygulamaları, Windows uygulama indir">
+<link rel="canonical" href="https://gioappsstore.pages.dev/">
+<link rel="icon" type="image/jpeg" href="/gio-logo.jpg"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
+<meta property="og:type" content="website"><meta property="og:title" content="GioAppStore — Gio'nun uygulama dünyası"><meta property="og:description" content="Gio uygulamalarını keşfet ve Windows cihazına indir."><meta property="og:image" content="/og.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"GioAppStore","url":"https://gioappsstore.pages.dev/"}</script>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><div class="wrap bar">
-  <a class="brand" href="/"><img src="/logo-small.jpg" alt="GioAppStore logosu"><span>Gio<b>App</b>Store</span></a>
-  <input class="search" id="q" type="search" placeholder="Uygulama ara…" aria-label="Uygulama ara">
-</div></header>
-<main class="wrap" id="app"></main>
-<footer><div class="wrap">© <span id="y"></span> GioAppStore · Tüm hakları saklıdır</div></footer>
+<div id="root"></div>
+<script src="/icons.js"></script>
 <script>
-const $=s=>document.querySelector(s), app=$('#app');
-let apps=[], cat='Hepsi';
-$('#y').textContent=new Date().getFullYear();
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const icon=a=>a.icon?`<img class="ico" src="${esc(a.icon)}" alt="${esc(a.name)} ikonu" loading="lazy">`:`<div class="ico">${esc(a.name[0]||'G')}</div>`;
-async function load(){
-  try{apps=await (await fetch('/api/apps')).json(); if(!Array.isArray(apps))apps=[];}catch{apps=[]}
-  route();
+const root = document.getElementById('root');
+const CATS = ['Tümü','Verimlilik','Araçlar','Eğitim','Medya','Oyun','Diğer'];
+const CI = {Tümü:'grid',Verimlilik:'briefcase',Araçlar:'wrench',Eğitim:'cap',Medya:'headphones',Oyun:'gamepad',Diğer:'boxes'};
+const COLOR = {Oyun:'violet',Medya:'rose',Eğitim:'amber',Araçlar:'mint'};
+let apps = [], loading = true, loadError = '', cat = 'Tümü', query = '';
+
+const nav = (to) => { history.pushState({}, '', to); render(); window.scrollTo(0, 0); };
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-nav]'); if (!a) return;
+  e.preventDefault(); nav(a.getAttribute('href'));
+});
+addEventListener('popstate', render);
+
+async function load() {
+  try {
+    const r = await fetch('/api/apps', { cache: 'no-store' });
+    if (!r.ok) throw new Error('Katalog şu anda yüklenemiyor.');
+    apps = (await r.json()).apps || [];
+  } catch (e) { loadError = e.message || 'Bir sorun oluştu.'; }
+  loading = false; render();
 }
-function home(){
-  const cats=['Hepsi',...new Set(apps.map(a=>a.category))];
-  const q=$('#q').value.trim().toLowerCase();
-  const list=apps.filter(a=>(cat==='Hepsi'||a.category===cat)&&(!q||(a.name+a.tagline+a.description).toLowerCase().includes(q)));
-  document.title="GioAppStore – Gio'nun Uygulama Mağazası | Ücretsiz Uygulama İndir";
-  app.innerHTML=`<section class="hero"><h1>Gio'nun uygulamaları, <span>tek mağazada</span></h1><p>Gio tarafından geliştirilen uygulamaları ücretsiz keşfet ve indir.</p></section>
-  <div class="chips">${cats.map(c=>`<button class="chip ${c===cat?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-  ${list.length?`<div class="grid">${list.map(a=>`<a class="card" href="#/app/${a.id}">${icon(a)}<div><h3>${esc(a.name)}</h3><p>${esc(a.tagline||a.description)}</p><div class="meta">${esc(a.platform)} · v${esc(a.version)}</div></div></a>`).join('')}</div>`:`<div class="empty">${apps.length?'Sonuç bulunamadı.':'Yakında yeni uygulamalar burada olacak 🚀'}</div>`}`;
-  app.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{cat=b.dataset.c;home()});
+const mark = (c) => `<div class="app-mark app-mark-${COLOR[c] || 'blue'}">${ic(CI[c] || 'sparkles', 23)}</div>`;
+
+function render() {
+  const m = location.pathname.match(/^\/app\/([^/]+)/);
+  m ? detail(decodeURIComponent(m[1])) : home();
 }
-function detail(id){
-  const a=apps.find(x=>x.id===id); if(!a) return home();
-  document.title=a.name+' indir – GioAppStore';
-  app.innerHTML=`<div class="detail"><a class="back" href="#/">← Tüm uygulamalar</a>
-  <div class="dhead">${icon(a)}<div><h2>${esc(a.name)}</h2><div class="tag">${esc(a.tagline)}</div>
-  <button class="btn" id="dl">⬇ İndir</button></div></div>
-  ${a.screenshots?.length?`<div class="shots">${a.screenshots.map(s=>`<img src="${esc(s)}" alt="${esc(a.name)} ekran görüntüsü" loading="lazy">`).join('')}</div>`:''}
-  <div class="panel"><h4>Hakkında</h4><div class="desc">${esc(a.description)}</div>
-  <div class="facts"><div><small>Sürüm</small>${esc(a.version)}</div><div><small>Platform</small>${esc(a.platform)}</div><div><small>Kategori</small>${esc(a.category)}</div>${a.size?`<div><small>Boyut</small>${esc(a.size)}</div>`:''}<div><small>İndirme</small>${a.downloads||0}</div></div></div></div>`;
-  $('#dl').onclick=()=>{ if(!a.downloadUrl) return alert('İndirme bağlantısı yakında.');
-    fetch('/api/apps/'+a.id,{method:'POST'}).catch(()=>{}); window.open(a.downloadUrl,'_blank','noopener'); };
-  window.scrollTo(0,0);
+
+function home() {
+  document.title = "GioAppStore — Gio'nun uygulama dünyası";
+  const list = apps.filter((a) => (cat === 'Tümü' || a.category === cat) &&
+    `${a.title} ${a.tagline} ${a.category}`.toLocaleLowerCase('tr-TR').includes(query.toLocaleLowerCase('tr-TR').trim()));
+  let body;
+  if (loading) body = '<div class="loading-grid"><div></div><div></div><div></div></div>';
+  else if (loadError) body = `<div class="store-empty store-error"><div class="empty-symbol">${ic('shield', 25)}</div><h3>Mağazaya ulaşılamadı</h3><p>${esc(loadError)} Biraz sonra yeniden deneyebilirsin.</p><button class="outline-action" onclick="location.reload()">Yeniden dene</button></div>`;
+  else if (list.length) body = `<div class="app-grid">${list.map((a) => `<a class="app-card" data-nav href="/app/${esc(a.slug)}">
+      <div class="app-card-top">${mark(a.category)}<span class="app-category-tag">${esc(a.category)}</span><button aria-label="Seçenekler" class="card-more" tabindex="-1">···</button></div>
+      <h3>${esc(a.title)}</h3><p class="app-tagline">${esc(a.tagline)}</p>
+      <div class="app-card-meta"><span>v${esc(a.version)}</span><span>${ic('arrow-down', 13)} ${(a.downloadCount || 0).toLocaleString('tr-TR')}</span></div>
+      <div class="app-card-bottom"><span class="app-size">${fmtSize(a.packageSize)}</span><span class="card-open">Ayrıntılar ${ic('arrow-right', 14)}</span></div></a>`).join('')}</div>`;
+  else if (apps.length) body = `<div class="store-empty"><div class="empty-symbol">${ic('search', 24)}</div><h3>Aramana uygun uygulama yok</h3><p>Farklı bir ad deneyebilir ya da başka bir kategori seçebilirsin.</p><button class="outline-action" id="clr">Filtreleri temizle</button></div>`;
+  else body = `<div class="store-empty empty-catalog"><div class="empty-orbit"><div class="empty-symbol">${ic('boxes', 28)}</div><span class="orbit-dot orbit-dot-a"></span><span class="orbit-dot orbit-dot-b"></span></div><span class="empty-overline">GIO KOLEKSİYONU HAZIRLANIYOR</span><h3>İlk uygulamalar çok yakında</h3><p>GioAppStore'a yeni uygulamalar eklendikçe burada keşfedebilir ve Windows cihazına indirebilirsin.</p></div>`;
+
+  root.innerHTML = `<div class="store-shell">
+  <aside class="store-sidebar">
+    <a data-nav href="/" class="brand-lockup"><img src="/gio-logo.jpg" alt="Gio+" class="brand-logo"><span class="brand-copy"><strong>GioAppStore</strong><small>Gio'nun uygulama dünyası</small></span></a>
+    <div class="sidebar-divider"></div><p class="sidebar-label">MAĞAZA</p>
+    <a class="side-link side-link-active" href="#kesfet">${ic('compass')}<span>Keşfet</span>${ic('chevron-right', 15).replace('<svg', '<svg class="side-arrow"')}</a>
+    <a class="side-link" href="#uygulamalar">${ic('layout-grid')}<span>Uygulamalar</span></a>
+    <a class="side-link" href="#kategoriler">${ic('grid')}<span>Kategoriler</span></a>
+    <div class="sidebar-divider sidebar-divider-lower"></div><p class="sidebar-label">KATEGORİLER</p>
+    <div class="sidebar-categories">${CATS.slice(1).map((n) => `<button class="side-link side-category" data-cat="${n}">${ic(CI[n], 17)}<span>${n}</span></button>`).join('')}</div>
+    <div class="sidebar-bottom-card"><div class="tiny-shield">${ic('shield', 17)}</div><strong>Gio güvencesi</strong><p>Yayımlanan Windows paketleri Gio yayıncı alanından gelir.</p></div>
+    <a href="/admin" class="publisher-side-link">${ic('code', 17)}<span>Yayıncı alanı</span>${ic('arrow-right', 15)}</a>
+  </aside>
+  <main class="store-main" id="kesfet">
+    <header class="topbar">
+      <div class="mobile-brand"><img src="/gio-logo.jpg" alt="Gio+"><strong>GioAppStore</strong></div>
+      <div class="top-search-wrap">${ic('search')}<input id="q" aria-label="Uygulama ara" value="${esc(query)}" placeholder="Mağazada uygulama ara…"><kbd>Ctrl K</kbd></div>
+      <div class="topbar-actions"><span class="windows-tag"><span class="windows-dot"></span> Windows için</span><a href="/admin" class="top-publisher-link">Yayıncı girişi ${ic('arrow-right', 15)}</a></div>
+    </header>
+    <div class="main-content">
+      <section class="hero-banner"><div class="hero-grid-glow"></div>
+        <div class="hero-content"><div class="hero-kicker">${ic('sparkles', 14)} GIO'NUN UYGULAMA MAĞAZASI</div><h1>Gio koleksiyonunu<br><span>keşfet.</span></h1><p>İhtiyacın olan Windows uygulamaları, tek bir yerde. Gio dünyasına göz at ve yeni favorini bul.</p><a class="hero-button" href="#uygulamalar">Mağazaya göz at ${ic('arrow-down', 17)}</a></div>
+        <div class="hero-visual" aria-hidden="true"><div class="hero-ring hero-ring-one"></div><div class="hero-ring hero-ring-two"></div><div class="hero-glass-card"><img src="/gio-logo.jpg" alt=""><span>Gio<span class="hero-plus">+</span></span><small>APP STORE</small></div><span class="floating-spark spark-one">✦</span><span class="floating-spark spark-two">✧</span></div>
+        <div class="hero-footer"><span>${ic('shield', 15)} Gio yayıncı alanından doğrulanan paketler</span><span class="hero-count">${apps.length} uygulama <i></i></span></div>
+      </section>
+      <div class="section-heading" id="uygulamalar"><div><span class="section-eyebrow">GİO KOLEKSİYONU</span><h2>Uygulamalar</h2><p>Gio tarafından yayımlanan uygulamalara göz at.</p></div><button class="sort-chip" id="all">${ic('sparkles', 15)} Tümünü gör</button></div>
+      <div class="category-pills" id="kategoriler">${CATS.map((n) => `<button data-cat="${n}" class="category-pill ${cat === n ? 'category-pill-active' : ''}">${n}</button>`).join('')}</div>
+      ${body}
+      <section class="trust-strip"><div class="trust-icon">${ic('check-circle')}</div><div><strong>Gio'nun kendi uygulama vitrini</strong><span>Katalogda yalnızca yayımlanmış Gio uygulamaları yer alır.</span></div><span class="trust-link">GioAppStore ${ic('sparkles', 14)}</span></section>
+      <footer class="store-footer"><span>© ${new Date().getFullYear()} GioAppStore</span><span>Gio'nun uygulama dünyası</span><a href="/admin">Yayıncı girişi</a></footer>
+    </div></main></div>`;
+  bindHome();
 }
-function route(){const m=location.hash.match(/^#\/app\/(\w+)/); m?detail(m[1]):home();}
-addEventListener('hashchange',route);
-$('#q').addEventListener('input',()=>{if(location.hash)location.hash='';home()});
-load();
+function bindHome() {
+  const q = document.getElementById('q');
+  q.oninput = () => { query = q.value; const pos = q.selectionStart; home(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); };
+  root.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => { cat = b.dataset.cat; home(); if (b.classList.contains('side-category')) document.getElementById('uygulamalar').scrollIntoView({ behavior: 'smooth' }); });
+  const all = document.getElementById('all'); if (all) all.onclick = () => { cat = 'Tümü'; query = ''; home(); };
+  const clr = document.getElementById('clr'); if (clr) clr.onclick = () => { cat = 'Tümü'; query = ''; home(); };
+}
+addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { const q = document.getElementById('q'); if (q) { e.preventDefault(); q.focus(); } } });
+
+async function detail(slug) {
+  const brand = `<a data-nav href="/" class="brand-lockup"><img src="/gio-logo.jpg" alt="Gio+" class="brand-logo"><span class="brand-copy"><strong>GioAppStore</strong><small>Gio'nun uygulama dünyası</small></span></a>`;
+  root.innerHTML = '<div class="detail-loading"><span></span></div>';
+  let a = null;
+  try {
+    const r = await fetch('/api/apps/' + encodeURIComponent(slug), { cache: 'no-store' });
+    if (r.status === 404) { return root.innerHTML = `<div class="detail-page"><header class="detail-topbar">${brand}</header><main class="detail-content"><section class="store-empty"><div class="empty-symbol">${ic('search', 24)}</div><h3>Uygulama bulunamadı</h3><p>Aradığın uygulama yayından kaldırılmış olabilir.</p><a data-nav href="/" class="outline-action">Mağazaya dön</a></section></main></div>`; }
+    if (!r.ok) throw 0; a = (await r.json()).app;
+  } catch { return root.innerHTML = `<div class="detail-page"><header class="detail-topbar">${brand}</header><main class="detail-content"><section class="store-empty"><div class="empty-symbol">${ic('shield', 24)}</div><h3>Uygulama bilgileri alınamadı</h3><p>Bağlantını kontrol edip yeniden deneyebilirsin.</p><button class="outline-action" onclick="location.reload()">Yeniden dene</button></section></main></div>`; }
+  document.title = `${a.title} indir — GioAppStore`;
+  root.innerHTML = `<div class="detail-page">
+  <header class="detail-topbar">${brand}<a data-nav href="/" class="detail-back">${ic('arrow-left', 16)} Mağazaya dön</a></header>
+  <main class="detail-content">
+   <div class="detail-breadcrumb"><a data-nav href="/">Mağaza</a><span>/</span><span>${esc(a.category)}</span><span>/</span><strong>${esc(a.title)}</strong></div>
+   <section class="detail-hero"><div class="detail-app-mark app-mark-${COLOR[a.category] || 'blue'}"><span>${esc(a.title.slice(0, 1).toLocaleUpperCase('tr-TR'))}</span></div>
+    <div class="detail-title-area"><div class="detail-category">${esc(a.category)} <span class="verified-dot">${ic('check-circle', 13)} Gio tarafından yayımlandı</span></div><h1>${esc(a.title)}</h1><p>${esc(a.tagline)}</p></div>
+    <a href="/api/apps/${encodeURIComponent(a.slug)}/download" class="download-button">${ic('download')} Windows için indir</a></section>
+   <div class="detail-grid">
+    <article class="detail-description"><div class="detail-section-label">UYGULAMA HAKKINDA</div><h2>Gio'da keşfet, Windows'ta kullan.</h2><p>${esc(a.description)}</p><div class="detail-safety">${ic('shield', 19)}<div><strong>Gio yayıncı alanından</strong><span>Bu paket GioAppStore üzerinden yayımlanmıştır.</span></div></div></article>
+    <aside class="detail-facts"><div class="detail-section-label">UYGULAMA BİLGİLERİ</div>
+     <div class="fact-row"><span>Sürüm</span><strong>${esc(a.version)}</strong></div><div class="fact-row"><span>Platform</span><strong>Windows</strong></div>
+     ${a.packageName ? `<div class="fact-row"><span>Paket</span><strong>${esc(a.packageName)}</strong></div>` : ''}
+     <div class="fact-row"><span>Boyut</span><strong>${a.packageSize ? fmtSize(a.packageSize) : '—'}</strong></div>
+     <div class="fact-row"><span>İndirme</span><strong>${ic('arrow-down', 14)} ${(a.downloadCount || 0).toLocaleString('tr-TR')}</strong></div>
+     <div class="detail-facts-foot">${ic('external', 14)} Yalnızca yayımlanmış paketler indirilebilir.</div></aside></div>
+   <div class="detail-bottom"><a data-nav href="/" class="back-to-store">${ic('arrow-left', 15)} Tüm uygulamalara dön</a><span>${ic('shield', 15)} GioAppStore güvencesi</span></div>
+  </main></div>`;
+}
+render(); load();
 </script>
 </body></html>
